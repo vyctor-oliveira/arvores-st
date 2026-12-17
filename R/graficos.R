@@ -1,9 +1,9 @@
-gerar_mapa_sao_cristovao <- function(arvores_sf, caminho) {
+gerar_mapa_sao_cristovao <- function(arvores_utm, caminho) {
+  invisible(loadNamespace("sf"))
   dir.create(dirname(caminho), recursive = TRUE, showWarnings = FALSE)
 
-  sc_utm <- arvores_sf |>
-    dplyr::filter(bairro_censo == "São Cristóvão") |>
-    sf::st_transform(crs = 31984)
+  sc_utm <- arvores_utm |>
+    dplyr::filter(bairro_censo == "São Cristóvão")
 
   coords <- sf::st_coordinates(sc_utm)
   # Recorte urbano de ~360 m x 240 m centrado na área de maior densidade do bairro
@@ -122,10 +122,10 @@ gerar_mapa_sao_cristovao <- function(arvores_sf, caminho) {
   caminho
 }
 
-gerar_histogramas_cobertura <- function(arvores_sf, caminho) {
+gerar_histogramas_cobertura <- function(arvores_limpas, caminho) {
   dir.create(dirname(caminho), recursive = TRUE, showWarnings = FALSE)
 
-  dados <- sf::st_drop_geometry(arvores_sf) |>
+  dados <- arvores_limpas |>
     dplyr::filter(!is.na(origem)) |>
     dplyr::mutate(
       grupo = dplyr::if_else(

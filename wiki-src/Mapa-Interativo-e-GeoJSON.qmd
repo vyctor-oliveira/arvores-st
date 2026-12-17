@@ -1,0 +1,81 @@
+---
+format:
+  gfm:
+    wrap: none
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+arvores_limpas <- targets::tar_read(arvores_limpas)
+icones <- arvores_limpas |>
+  dplyr::count(icone_tipo, sort = TRUE)
+
+fmt_int <- function(x) {
+  format(as.integer(x), big.mark = ".", decimal.mark = ",", trim = TRUE)
+}
+```
+
+# Mapa Interativo (GeoLibre) e Camadas GeoJSON
+
+O pipeline gera um projeto interativo completo para **GeoLibre** e um conjunto de arquivos **GeoJSON (RFC 7946)** preparados especificamente para mapas interativos na web onde cada árvore é renderizada com um ícone proporcional ao seu porte e colorida pela sua origem.
+
+## Projeto Interativo GeoLibre (`output/arvores_st.geolibre.json`)
+
+Gerado por `R/geolibre_projeto.R` com o pacote [`{geolibre}`](https://github.com/opengeos/geolibre-r), o projeto inclui basemap `"positron"`, enquadramento automático sobre Serra Talhada (`fit_bounds`), legenda interativa e **9 camadas alternáveis**:
+
+| # | Camada | Feições | Visível inicialmente | Descrição |
+|---|---|---:|:---:|---|
+| 1 | `Bairros — Diversidade (Shannon)` | 10 | Sim | Coroplético por índice de Shannon (`colormap = "greens"`) |
+| 2 | `Copas das Árvores (Área Real)` | 7.956 | Não | Polígonos circulares reais das copas (`minZoom = 14`, carregados por URL remota via `add_vector()` a partir de `output/arvores_copas.geojson`), com `extrusionHeightProperty = "altura_m"` para extrusão 3D |
+| 3 | `Mapa de Calor — Densidade Arbórea` | 8.275 | Não | Mapa de calor de concentração arbórea |
+| 4 | `Árvores — Todas (GeoJSON)` | 8.275 | Sim | Camada base completa carregada por URL remota via `add_vector()` (`output/arvores.geojson`, cor `#d95f02`), sob as camadas de destaque |
+| 5 | `Árvores — Não identificadas` | 68 | Sim | Pontos roxos (`#7570b3`) |
+| 6 | `Árvores — Nativas do Brasil` | 81 | Sim | Pontos verde-folha (`#66a61e`) sobrepostos às exóticas |
+| 7 | `Árvores — Nativas da Caatinga` | 60 | Sim | Pontos verde-esmeralda (`#1b9e77`) no topo |
+| 8 | `Destaque — Pau-Brasil (Ameaçada EN)` | 30 | Sim | Destaque vermelho/dourado (`#dc2626` / `#fde047`) para indivíduos ameaçados |
+| 9 | `Destaque — Podas Drásticas` | 319 | Não | Camada alternável para localizar pontos de poda drástica |
+
+Ao clicar em qualquer árvore no GeoLibre, o inspetor exibe a **descrição textual completa**, os dados taxonômicos/ecológicos do `{flora}` (nome científico aceito, família, gênero, `flora_id`, estabelecimento, endemismo, domínios fitogeográficos, estados de ocorrência, ocorrência em PE, forma de vida, habitat, tipo de vegetação, ameaça CNCFlora/MMA e nomes populares), além das medidas dendrométricas e localização.
+
+### Como abrir o projeto GeoLibre
+
+- **GeoLibre Web / Desktop**: abra [https://web.geolibre.app/](https://web.geolibre.app/) e importe `output/arvores_st.geolibre.json`.
+- **No R / RStudio / Positron**:
+
+```r
+# Visualizar o projeto interativo
+proj <- geolibre::load_project("output/arvores_st.geolibre.json")
+geolibre::geolibre(proj)
+
+# Exportar uma página HTML independente
+geolibre::to_html(geolibre::geolibre(proj), "output/arvores_st.html")
+```
+
+## Camadas GeoJSON Preparadas para Ícones
+
+Todos os GeoJSON são exportados em **RFC 7946** (`EPSG:4326`, precisão de 6 casas decimais ≈ 11 cm) com `id` inteiro no nível raiz de cada `Feature` (compatível com `setFeatureState()` no MapLibre GL JS / Mapbox GL e popups no Leaflet):
+
+- **`output/arvores.geojson`**: camada de pontos com `icone_tipo`, `escala_icone` (`0.55` a `1.80`), `cor_origem`, `cor_classe`, `label` e `popup_html` pronto.
+- **`output/arvores_copas.geojson`**: polígonos circulares simplificados das copas (`nQuadSegs = 4`) com `altura_m`, `area_copa_m2` e `cor_origem`.
+- **`output/bairros_resumo.geojson`**: envoltórias côncavas dos 10 bairros com indicadores ecológicos e `cor_classe`.
+
+### Distribuição de `icone_tipo` em `output/arvores.geojson`
+
+```{r}
+#| results: asis
+tbl_ic <- icones |>
+  dplyr::transmute(
+    `Tipo de ícone (icone_tipo)` = paste0("`", icone_tipo, "`"),
+    `Indivíduos` = fmt_int(n)
+  )
+cat(knitr::kable(tbl_ic, format = "pipe", align = c("l", "r")), sep = "\n")
+```
+
+### Paleta de cores incluída
+
+- **Por origem (`cor_origem`)**: Nativa da Caatinga `#1b9e77` · Nativa do Brasil `#66a61e` · Exótica `#d95f02` · Não identificada `#7570b3`.
+- **Por classe social (`cor_classe`)**: Classe A `#e41a1c` · Classe B `#377eb8` · Classe C `#e6ab02` · Classe D `#984ea3`.

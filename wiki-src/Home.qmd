@@ -1,0 +1,63 @@
+---
+format:
+  gfm:
+    wrap: none
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+arvores_limpas <- targets::tar_read(arvores_limpas)
+tab_variedade <- targets::tar_read(tab_variedade_especies)
+bairros_resumo <- targets::tar_read(bairros_resumo_df)
+
+total_arvores <- nrow(arvores_limpas)
+n_especies_ident <- sum(!grepl("^Não identificada", tab_variedade$especie))
+n_podas <- sum(arvores_limpas$poda_drastica)
+pct_podas <- round(100 * n_podas / total_arvores, 2)
+area_bruta_total <- sum(bairros_resumo$area_copa_bruta_m2)
+area_liquida_total <- sum(bairros_resumo$area_copa_liquida_m2)
+sobreposicao_total <- round(100 * (1 - area_liquida_total / area_bruta_total), 2)
+altura_media_geral <- round(mean(arvores_limpas$altura_m, na.rm = TRUE), 2)
+copa_diam_medio <- round(mean(arvores_limpas$copa_diametro_m, na.rm = TRUE), 2)
+
+fmt_br <- function(x, dec = 2) {
+  format(round(x, dec), big.mark = ".", decimal.mark = ",", nsmall = dec, trim = TRUE)
+}
+fmt_int <- function(x) {
+  format(as.integer(x), big.mark = ".", decimal.mark = ",", trim = TRUE)
+}
+```
+
+# Árvores Urbanas de Serra Talhada – PE
+
+Bem-vindo à documentação completa do projeto **arvores-st**: um pipeline reproduzível em R (`{targets}` + `{tarchetypes}` + `uvr`) dedicado à curadoria, anonimização, enriquecimento botânico (`{flora}`), estruturação em banco **SQLite**, geração de mapas interativos (**GeoLibre** e **GeoJSON**) e reprodução dos resultados científicos do **Censo Arborístico de Serra Talhada – PE (2011–2012)**.
+
+## Resumo Executivo
+
+| Indicador | Valor |
+|---|---:|
+| Total de árvores georreferenciadas | `r fmt_int(total_arvores)` |
+| Bairros do censo (bairros oficiais) | 10 (9) |
+| Espécies identificadas (resolvidas no `{flora}`) | `r n_especies_ident` (47) |
+| Espécies endêmicas do Brasil (`{flora}`) | 7 (63 indivíduos) |
+| Espécies ameaçadas MMA 2022 (`EN`) | 1 (*Paubrasilia echinata* — 30 indivíduos) |
+| Árvores com poda drástica (`copa <= 0,07 m` ou anotação) | `r fmt_int(n_podas)` (`r fmt_br(pct_podas)`%) |
+| Altura média / diâmetro médio de copa | `r fmt_br(altura_media_geral)` m / `r fmt_br(copa_diam_medio)` m |
+| Cobertura arbórea bruta (soma das copas) | `r fmt_br(area_bruta_total, 1)` m² |
+| Cobertura arbórea líquida (sem sobreposição) | `r fmt_br(area_liquida_total, 1)` m² (sobreposição: `r fmt_br(sobreposicao_total)`%) |
+
+## Navegação da Wiki
+
+| Página | Conteúdo |
+|---|---|
+| [Censo Arborístico](Censo-Arboristico) | História, protocolo de campo (2011–2012), georreferenciamento e conclusões dos artigos originais |
+| [Cobertura e Espécies](Cobertura-e-Especies) | Reprodução do Artigo 1: mapa de São Cristóvão, histogramas e tabelas de espécies/origem |
+| [Classes Sociais e Bairros](Classes-Sociais-e-Bairros) | Reprodução do Artigo 2: indicadores por classe social (A–D), resumo dos 10 bairros e diversidade |
+| [Enriquecimento com `{flora}`](Enriquecimento-Flora) | Atualização taxonômica (Flora e Funga do Brasil), endemismo, ameaças e correções de dados |
+| [Banco de Dados SQLite](Banco-de-Dados-SQLite) | Modelo relacional (ER), chaves estrangeiras, views SQL, exemplos e dicionário de dados (84 colunas) |
+| [Mapa Interativo e GeoJSON](Mapa-Interativo-e-GeoJSON) | Projeto GeoLibre (`arvores_st.geolibre.json`) e GeoJSONs RFC 7946 preparados para ícones |
+| [Pipeline e Reprodução](Pipeline-e-Reproducao) | Arquitetura `{targets}` + `tar_tangle()` + `uvr`, fluxo de execução e atualização desta Wiki |

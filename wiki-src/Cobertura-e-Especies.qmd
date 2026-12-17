@@ -1,0 +1,120 @@
+---
+format:
+  gfm:
+    wrap: none
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+wiki_figuras <- targets::tar_read(wiki_figuras)
+tab_variedade <- targets::tar_read(tab_variedade_especies)
+tab_origem <- targets::tar_read(tab_estatisticas_origem)
+
+fmt_br <- function(x, dec = 2) {
+  format(round(x, dec), big.mark = ".", decimal.mark = ",", nsmall = dec, trim = TRUE)
+}
+fmt_int <- function(x) {
+  format(as.integer(x), big.mark = ".", decimal.mark = ",", trim = TRUE)
+}
+```
+
+# Cobertura Arbórea e Composição de Espécies (Artigo 1)
+
+Esta página reproduz as figuras e tabelas de **Lundgren, Silva & Almeida (2013)** a partir dos targets tangenciados de `README.qmd` (`tarchetypes::tar_tangle()`) e das views SQL do banco `output/arvores_st.sqlite`.
+
+## Recorte do Bairro São Cristóvão (Figura 2 do Artigo 1)
+
+O mapa abaixo exibe um recorte métrico de 360 m × 240 m no bairro São Cristóvão (`EPSG:31984`), no qual cada círculo verde representa a projeção circular real da copa da árvore em escala 1:1.
+
+```{=html}
+<details open>
+<summary><strong>Figura 1 — Recorte do bairro São Cristóvão com área circular real das copas</strong></summary>
+```
+
+![Recorte do bairro São Cristóvão com copas em escala métrica real](figuras/mapa_sao_cristovao_copas.png)
+
+```{=html}
+</details>
+```
+
+## Histogramas das Áreas de Cobertura: Nativas vs. Exóticas (Figura 3 do Artigo 1)
+
+Comparação da distribuição de frequência das áreas de projeção de copa (`A = pi * (D / 2)^2`) entre árvores nativas (Caatinga + Brasil) e exóticas.
+
+```{=html}
+<details open>
+<summary><strong>Figura 2 — Histogramas das áreas de cobertura (m²) das árvores nativas e exóticas</strong></summary>
+```
+
+![Histogramas das áreas de cobertura das árvores nativas e exóticas](figuras/histogramas_cobertura_nativas_exoticas.png)
+
+```{=html}
+</details>
+```
+
+## Estatística Descritiva por Origem (Tabela 2 do Artigo 1)
+
+Reprodução direta da view SQLite `vw_estatisticas_origem`, detalhando tanto o total de nativas quanto a abertura entre *Nativa da Caatinga* e *Nativa do Brasil*.
+
+```{=html}
+<details open>
+<summary><strong>Tabela — Estatística descritiva da área de cobertura (m²) por origem (<code>vw_estatisticas_origem</code>)</strong></summary>
+```
+
+```{r}
+#| results: asis
+tbl_orig <- tab_origem |>
+  dplyr::transmute(
+    `Grupo` = grupo,
+    `Nº árvores` = fmt_int(n_arvores),
+    `Média (m²)` = fmt_br(media),
+    `Mediana (m²)` = fmt_br(mediana),
+    `Moda (m²)` = fmt_br(moda),
+    `Variância` = fmt_br(variancia),
+    `Desvio padrão` = fmt_br(desvio_padrao),
+    `Máximo` = fmt_br(maximo),
+    `Mínimo` = fmt_br(minimo),
+    `1º Quartil` = fmt_br(q1),
+    `3º Quartil` = fmt_br(q3)
+  )
+cat(knitr::kable(tbl_orig, format = "pipe", align = c("l", rep("r", 10))), sep = "\n")
+```
+
+```{=html}
+</details>
+```
+
+## Variedade de Espécies em Serra Talhada (Tabela 1 do Artigo 1)
+
+Lista completa das espécies encontradas no censo, com nomenclatura científica atualizada via `{flora}` (Flora e Funga do Brasil) e família botânica segundo APG IV (`vw_variedade_especies`).
+
+```{=html}
+<details>
+<summary><strong>Tabela — Variedade completa de espécies encontradas (51 linhas · <code>vw_variedade_especies</code>)</strong></summary>
+```
+
+```{r}
+#| results: asis
+tbl_var <- tab_variedade |>
+  dplyr::transmute(
+    `Nome científico` = dplyr::if_else(
+      nome_cientifico == "—",
+      "—",
+      paste0("*", nome_cientifico, "*")
+    ),
+    `Nome comum` = especie,
+    `Família` = familia,
+    `Qt.` = fmt_int(quantidade),
+    `%` = paste0(fmt_br(participacao_pct), "%"),
+    `Origem` = origem
+  )
+cat(knitr::kable(tbl_var, format = "pipe", align = c("l", "l", "l", "r", "r", "l")), sep = "\n")
+```
+
+```{=html}
+</details>
+```

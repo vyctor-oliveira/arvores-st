@@ -1,0 +1,138 @@
+---
+format:
+  gfm:
+    wrap: none
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+classes_resumo <- targets::tar_read(classes_sociais_resumo)
+bairros_resumo <- targets::tar_read(bairros_resumo_df)
+tab_por_classe <- targets::tar_read(tab_especies_por_classe)
+tab_est_classe <- targets::tar_read(tab_estatisticas_classe)
+
+fmt_br <- function(x, dec = 2) {
+  format(round(x, dec), big.mark = ".", decimal.mark = ",", nsmall = dec, trim = TRUE)
+}
+fmt_int <- function(x) {
+  format(as.integer(x), big.mark = ".", decimal.mark = ",", trim = TRUE)
+}
+```
+
+# Classes Sociais e Bairros (Artigo 2)
+
+Esta página reproduz e expande as análises socioespaciais de **Lundgren & Silva (2013)**, preservando a distinção original dos bairros do censo (mantendo **CAGEPE** na Classe C e **Mutirão** na Classe D) e incorporando a cobertura arbórea líquida sem sobreposição de copas.
+
+## Resumo Comparativo por Classe Social
+
+```{r}
+#| results: asis
+tbl_cl <- classes_resumo |>
+  dplyr::transmute(
+    `Classe` = classe_social,
+    `Terreno` = area_terreno_classe,
+    `Calçadas (km)` = fmt_br(calcadas_km),
+    `Árvores` = fmt_int(n_arvores),
+    `AD (árv/km)` = fmt_br(adensamento_arv_km),
+    `Riqueza` = fmt_int(riqueza_especies),
+    `Shannon (H')` = fmt_br(indice_shannon, 3),
+    `Altura média (m)` = fmt_br(altura_media_m),
+    `Copa bruta (m²)` = fmt_br(area_copa_bruta_m2, 1),
+    `Copa líquida (m²)` = fmt_br(area_copa_liquida_m2, 1),
+    `Sobreposição` = paste0(fmt_br(sobreposicao_copa_pct), "%")
+  )
+cat(knitr::kable(tbl_cl, format = "pipe", align = c("c", "l", rep("r", 9))), sep = "\n")
+```
+
+## Estatísticas Descritivas para Altura e Cobertura (Tabela 7 do Artigo 2)
+
+Reprodução direta da view SQLite `vw_estatisticas_classe_social` no formato de três colunas (**Classe social**, **Índices** e **Estatísticas descritivas**).
+
+```{=html}
+<details open>
+<summary><strong>Tabela — Estatísticas descritivas para altura e cobertura por classe social (<code>vw_estatisticas_classe_social</code>)</strong></summary>
+```
+
+```{r}
+#| results: asis
+tbl_est <- tab_est_classe |>
+  dplyr::transmute(
+    `Classe social` = classe_social,
+    `Índices` = indice,
+    `Estatísticas descritivas` = estatisticas_descritivas
+  )
+cat(knitr::kable(tbl_est, format = "pipe", align = c("c", "l", "l")), sep = "\n")
+```
+
+```{=html}
+</details>
+```
+
+## Indicadores por Bairro do Censo
+
+Diferentemente da nomenclatura oficial moderna (na qual CAGEPE e Mutirão integram *José Tomé de Souza*), os indicadores abaixo preservam os 10 bairros do censo para manter a integridade das classes sociais do Artigo 2.
+
+```{=html}
+<details open>
+<summary><strong>Tabela — Indicadores ecológicos e dendrométricos dos 10 bairros (<code>vw_bairros_completa</code>)</strong></summary>
+```
+
+```{r}
+#| results: asis
+tbl_b <- bairros_resumo |>
+  dplyr::transmute(
+    `Bairro (censo)` = bairro_censo,
+    `Bairro oficial` = bairro_oficial,
+    `Classe` = classe_social,
+    `Árvores` = fmt_int(n_arvores),
+    `Riqueza` = fmt_int(riqueza_especies),
+    `Shannon (H')` = fmt_br(indice_shannon, 3),
+    `Exóticas` = paste0(fmt_br(pct_exoticas), "%"),
+    `Poda drástica` = paste0(fmt_br(pct_poda_drastica), "%"),
+    `Copa bruta (m²)` = fmt_br(area_copa_bruta_m2, 1),
+    `Copa líquida (m²)` = fmt_br(area_copa_liquida_m2, 1),
+    `Sobreposição` = paste0(fmt_br(sobreposicao_copa_pct), "%")
+  )
+cat(knitr::kable(tbl_b, format = "pipe", align = c("l", "l", "c", rep("r", 8))), sep = "\n")
+```
+
+```{=html}
+</details>
+```
+
+## Quantidade de Indivíduos por Espécie e Classe Social (Tabela 5 do Artigo 2)
+
+Reprodução completa da view SQLite `vw_especies_por_classe`.
+
+```{=html}
+<details>
+<summary><strong>Tabela — Quantidade de indivíduos das espécies arbóreas por classe social (51 linhas · <code>vw_especies_por_classe</code>)</strong></summary>
+```
+
+```{r}
+#| results: asis
+tbl_esp_cl <- tab_por_classe |>
+  dplyr::transmute(
+    `Nome comum` = especie,
+    `Nome científico` = dplyr::if_else(
+      nome_cientifico == "—",
+      "—",
+      paste0("*", nome_cientifico, "*")
+    ),
+    `Origem` = origem,
+    `Classe A` = fmt_int(classe_a),
+    `Classe B` = fmt_int(classe_b),
+    `Classe C` = fmt_int(classe_c),
+    `Classe D` = fmt_int(classe_d),
+    `Total` = fmt_int(total)
+  )
+cat(knitr::kable(tbl_esp_cl, format = "pipe", align = c("l", "l", "l", rep("r", 5))), sep = "\n")
+```
+
+```{=html}
+</details>
+```

@@ -695,15 +695,15 @@ construir_dicionario_dados <- function() {
 }
 
 exportar_sqlite <- function(
-  classes_ref,
   bairros_dim,
-  bairros_ref,
   especies_dim,
-  especies_ref,
   arvores_sf,
-  bairros_resumo_sf,
+  bairros_resumo_df,
   classes_sociais_resumo,
-  caminho
+  caminho,
+  classes_ref = obter_classes_ref(),
+  bairros_ref = obter_bairros_ref(),
+  especies_ref = obter_especies_ref()
 ) {
   dir.create(dirname(caminho), recursive = TRUE, showWarnings = FALSE)
   if (file.exists(caminho)) {
@@ -882,7 +882,7 @@ exportar_sqlite <- function(
     )
   DBI::dbAppendTable(con, "arvores", arvores_tbl)
 
-  bairros_res_tbl <- sf::st_drop_geometry(bairros_resumo_sf) |>
+  bairros_res_tbl <- bairros_resumo_df |>
     dplyr::select(
       bairro_id,
       n_arvores,

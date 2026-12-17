@@ -1,4 +1,5 @@
 preparar_pontos_geolibre <- function(arvores_sf) {
+  invisible(loadNamespace("sf"))
   fmt_num <- function(x, sufixo = "") {
     dplyr::if_else(
       is.na(x),
@@ -88,15 +89,22 @@ preparar_pontos_geolibre <- function(arvores_sf) {
     )
 }
 
-construir_projeto_geolibre <- function(
+gerar_projeto_geolibre <- function(
   arvores_sf,
-  arvores_copas_mapa_sf,
-  bairros_resumo_sf
+  bairros_resumo_sf,
+  caminho,
+  base_url = "https://raw.githubusercontent.com/vyctor-oliveira/arvores-st/main/output",
+  arquivo_geojson = NULL,
+  arquivo_copas_geojson = NULL
 ) {
-  pontos <- preparar_pontos_geolibre(arvores_sf)
+  invisible(loadNamespace("sf"))
+  invisible(c(arquivo_geojson, arquivo_copas_geojson))
+
+  arvores_destaque <- arvores_sf |>
+    dplyr::filter(is.na(origem) | origem != "Exótica" | poda_drastica)
+  pontos <- preparar_pontos_geolibre(arvores_destaque)
   bbox <- as.numeric(sf::st_bbox(arvores_sf))
 
-  exoticas <- pontos |> dplyr::filter(origem == "Exótica")
   nao_ident <- pontos |> dplyr::filter(is.na(origem))
   nativas_brasil <- pontos |> dplyr::filter(origem == "Nativa do Brasil")
   nativas_caatinga <- pontos |> dplyr::filter(origem == "Nativa da Caatinga")
@@ -110,7 +118,10 @@ construir_projeto_geolibre <- function(
       latitude = round(Y, 6)
     )
 
-  geolibre::geolibre(
+  url_copas <- paste0(base_url, "/arvores_copas.geojson")
+  url_arvores <- paste0(base_url, "/arvores.geojson")
+
+  mapa <- geolibre::geolibre(
     name = "Árvores Urbanas de Serra Talhada - PE",
     basemap = "positron",
     layout = "full",
@@ -129,9 +140,12 @@ construir_projeto_geolibre <- function(
       visible = TRUE,
       opacity = 0.85
     ) |>
-    geolibre::add_geojson(
-      arvores_copas_mapa_sf,
+    geolibre::add_vector(
+      url_copas,
       name = "Copas das Árvores (Área Real)",
+      render_mode = "geojson",
+      data_format = "geojson",
+      picker = TRUE,
       fillColor = "#22c55e",
       strokeColor = "#15803d",
       strokeWidth = 0.5,
@@ -152,9 +166,12 @@ construir_projeto_geolibre <- function(
       visible = FALSE,
       opacity = 0.75
     ) |>
-    geolibre::add_geojson(
-      exoticas,
-      name = "Árvores — Exóticas",
+    geolibre::add_vector(
+      url_arvores,
+      name = "Árvores — Todas (GeoJSON)",
+      render_mode = "geojson",
+      data_format = "geojson",
+      picker = TRUE,
       fillColor = "#d95f02",
       strokeColor = "#ffffff",
       strokeWidth = 0.8,
@@ -217,7 +234,7 @@ construir_projeto_geolibre <- function(
       legend = c(
         "Nativa da Caatinga" = "#1b9e77",
         "Nativa do Brasil" = "#66a61e",
-        "Exótica" = "#d95f02",
+        "Exótica / Todas" = "#d95f02",
         "Pau-Brasil (Ameaçada EN)" = "#dc2626",
         "Não identificada" = "#7570b3",
         "Poda drástica" = "#4b5563"
@@ -226,10 +243,8 @@ construir_projeto_geolibre <- function(
       shape = "circle"
     ) |>
     geolibre::fit_bounds(bbox, padding = 40)
-}
 
-exportar_projeto_geolibre <- function(mapa_geolibre, caminho) {
   dir.create(dirname(caminho), recursive = TRUE, showWarnings = FALSE)
-  geolibre::save_project(mapa_geolibre, caminho)
+  geolibre::save_project(mapa, caminho)
   caminho
 }

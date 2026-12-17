@@ -1,0 +1,148 @@
+---
+format:
+  gfm:
+    wrap: none
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+banco_sqlite <- targets::tar_read(banco_sqlite)
+db_path <- if (file.exists(banco_sqlite)) banco_sqlite else file.path("..", banco_sqlite)
+con <- DBI::dbConnect(RSQLite::SQLite(), db_path)
+dic <- DBI::dbGetQuery(con, "SELECT * FROM dicionario_dados ORDER BY tabela, rowid;")
+objs <- DBI::dbGetQuery(
+  con,
+  "SELECT type, name FROM sqlite_master WHERE type IN ('table', 'view') ORDER BY type, name;"
+)
+contagens <- vapply(
+  objs$name,
+  function(tb) DBI::dbGetQuery(con, paste0("SELECT COUNT(*) AS n FROM ", tb))$n,
+  integer(1)
+)
+DBI::dbDisconnect(con)
+objs$registros <- contagens
+
+fmt_int <- function(x) {
+  format(as.integer(x), big.mark = ".", decimal.mark = ",", trim = TRUE)
+}
+```
+
+# Banco de Dados Relacional SQLite
+
+Em vez de espalhar múltiplos arquivos `.csv` pelo projeto, todos os dados tabulares, dimensões, mapeamentos de auditoria, resumos agregados e labels foram consolidados em um único banco relacional: **`output/arvores_st.sqlite`**, construído com `PRAGMA foreign_keys = ON`, índices e verificação estrita via `PRAGMA foreign_key_check`.
+
+## Diagrama Entidade-Relacionamento
+
+```mermaid
+erDiagram
+    classes_sociais ||--o{ bairros : "classe_social"
+    classes_sociais ||--|| classes_sociais_resumo : "classe_social"
+    bairros ||--o{ arvores : "bairro_id"
+    bairros ||--|| bairros_resumo : "bairro_id"
+    bairros ||--o{ sinonimos_bairros : "bairro_id"
+    especies ||--o{ arvores : "especie_id"
+    especies ||--o{ sinonimos_especies : "especie_id"
+
+    classes_sociais {
+        TEXT classe_social PK
+        TEXT label
+        TEXT area_terreno_classe
+        REAL calcadas_km
+        TEXT cor_hex
+    }
+    bairros {
+        INTEGER bairro_id PK
+        TEXT bairro_censo
+        TEXT bairro_oficial
+        TEXT label
+        TEXT classe_social FK
+    }
+    especies {
+        INTEGER especie_id PK
+        TEXT especie
+        TEXT label
+        TEXT nome_cientifico
+        INTEGER flora_id
+        TEXT familia
+        TEXT origem
+        TEXT endemismo_brasil
+        TEXT status_ameaca_mma
+    }
+    arvores {
+        INTEGER arv_id PK
+        INTEGER bairro_id FK
+        INTEGER especie_id FK
+        REAL longitude
+        REAL latitude
+        REAL copa_diametro_m
+        REAL area_copa_m2
+        REAL altura_m
+        INTEGER poda_drastica
+    }
+```
+
+## Tabelas e Views Disponíveis
+
+```{r}
+#| results: asis
+tbl_objs <- objs |>
+  dplyr::transmute(
+    `Tipo` = dplyr::if_else(type == "table", "Tabela", "View"),
+    `Objeto SQL` = paste0("`", name, "`"),
+    `Registros` = fmt_int(registros)
+  )
+cat(knitr::kable(tbl_objs, format = "pipe", align = c("l", "l", "r")), sep = "\n")
+```
+
+## Exemplos de Consultas SQL
+
+```sql
+-- 1. Espécies endêmicas do Brasil por classe social (usando a view pronta)
+SELECT
+  classe_social_label,
+  especie_label,
+  COUNT(*) AS n_arvores,
+  ROUND(AVG(area_copa_m2), 2) AS copa_media_m2
+FROM vw_arvores_completa
+WHERE endemismo_brasil = 'Endêmica'
+GROUP BY classe_social_label, especie_label
+ORDER BY n_arvores DESC;
+
+-- 2. Reprodução direta da Tabela 7 do Artigo 2
+SELECT classe_social, indice, estatisticas_descritivas
+FROM vw_estatisticas_classe_social;
+
+-- 3. Consultar labels e unidades de uma tabela
+SELECT coluna, label, tipo, unidade, descricao
+FROM dicionario_dados
+WHERE tabela = 'arvores';
+```
+
+## Dicionário de Dados Completo (`dicionario_dados`)
+
+```{=html}
+<details>
+<summary><strong>Tabela — Dicionário completo com labels, tipos, unidades e descrições (84 colunas)</strong></summary>
+```
+
+```{r}
+#| results: asis
+tbl_dic <- dic |>
+  dplyr::transmute(
+    `Tabela` = paste0("`", tabela, "`"),
+    `Coluna` = paste0("`", coluna, "`"),
+    `Label` = label,
+    `Tipo` = tipo,
+    `Unidade` = dplyr::coalesce(unidade, "—"),
+    `Descrição` = descricao
+  )
+cat(knitr::kable(tbl_dic, format = "pipe"), sep = "\n")
+```
+
+```{=html}
+</details>
+```

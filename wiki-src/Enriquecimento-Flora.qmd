@@ -1,0 +1,92 @@
+---
+format:
+  gfm:
+    wrap: none
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+especies_dim <- targets::tar_read(especies_dim)
+arvores_limpas <- targets::tar_read(arvores_limpas)
+
+contagens <- arvores_limpas |>
+  dplyr::count(especie_id, name = "n_individuos")
+
+esp_full <- especies_dim |>
+  dplyr::left_join(contagens, by = "especie_id") |>
+  dplyr::mutate(n_individuos = dplyr::coalesce(n_individuos, 0L))
+
+fmt_int <- function(x) {
+  format(as.integer(x), big.mark = ".", decimal.mark = ",", trim = TRUE)
+}
+```
+
+# Enriquecimento Taxonômico (`{flora}`) e Qualidade dos Dados
+
+Para atualizar a nomenclatura científica dos artigos de 2013 e agregar atributos ecológicos e de conservação, todas as espécies identificadas foram consultadas na base da **Flora e Funga do Brasil** por meio do pacote [`{flora}`](https://github.com/gustavobio/flora) (`flora::get.taxa(..., replace.synonyms = TRUE)` após `flora::remove.authors()`).
+
+Das **49 espécies identificadas**, **47** foram resolvidas diretamente na base nacional (apenas as exóticas *Cola acuminata* e *Berberis aristata* não constam na Flora do Brasil).
+
+## Sinonímias Atualizadas Automaticamente
+
+| Nome popular | Nome nos artigos (2013) | Nome aceito (`{flora}`) | Família (APG IV) |
+|---|---|---|---|
+| Pau-Brasil | *Caesalpinia echinata* Lam. | *Paubrasilia echinata* (Lam.) Gagnon, H.C.Lima & G.P.Lewis | Fabaceae |
+| Catingueira | *Caesalpinia pyramidalis* Tul. | *Cenostigma pyramidale* (Tul.) Gagnon & G.P.Lewis | Fabaceae |
+| Oiti | *Licania tomentosa* (Benth.) Fritsch | *Moquilea tomentosa* Benth. | Chrysobalanaceae |
+| Algodão-da-praia | *Hibiscus pernambucensis* Arruda | *Talipariti pernambucense* (Arruda) Bovini | Malvaceae |
+| Chicha | *Sterculia chicha* A.St.-Hil. & Naudin | *Sterculia apetala* (Jacq.) H.Karst. | Malvaceae |
+
+## Espécies Endêmicas do Brasil e Status de Ameaça
+
+```{r}
+#| results: asis
+end_tbl <- esp_full |>
+  dplyr::filter(endemismo_brasil == "Endêmica" | !is.na(status_ameaca_mma) | !is.na(status_ameaca_cnc)) |>
+  dplyr::arrange(dplyr::desc(n_individuos)) |>
+  dplyr::transmute(
+    `Espécie` = especie,
+    `Nome científico` = paste0("*", nome_cientifico, "*"),
+    `Família` = familia,
+    `Indivíduos` = fmt_int(n_individuos),
+    `Endemismo` = dplyr::coalesce(endemismo_brasil, "—"),
+    `Domínios` = dplyr::coalesce(dominios_fitogeograficos, "—"),
+    `CNCFlora` = dplyr::coalesce(status_ameaca_cnc, "—"),
+    `MMA 2022` = dplyr::coalesce(status_ameaca_mma, "—")
+  )
+cat(knitr::kable(end_tbl, format = "pipe", align = c("l", "l", "l", "r", "l", "l", "c", "c")), sep = "\n")
+```
+
+## Distribuição por Estabelecimento na Flora do Brasil
+
+```{r}
+#| results: asis
+estab_tbl <- esp_full |>
+  dplyr::filter(!grepl("^Não identificada", especie)) |>
+  dplyr::mutate(estab = dplyr::coalesce(estabelecimento_flora, "Não catalogada / sem status")) |>
+  dplyr::group_by(estab) |>
+  dplyr::summarise(
+    n_especies = dplyr::n(),
+    n_arvores = sum(n_individuos),
+    .groups = "drop"
+  ) |>
+  dplyr::arrange(dplyr::desc(n_arvores)) |>
+  dplyr::transmute(
+    `Estabelecimento (Flora do Brasil)` = estab,
+    `Espécies` = fmt_int(n_especies),
+    `Indivíduos` = fmt_int(n_arvores)
+  )
+cat(knitr::kable(estab_tbl, format = "pipe", align = c("l", "r", "r")), sep = "\n")
+```
+
+## Correções e Anonimização Aplicadas na Curadoria
+
+- **Anonimização**: remoção das colunas `rua` e `no_da_casa` para preservar a privacidade residencial.
+- **Erro de digitação em copa (`arv_id == 4352`)**: na planilha bruta consta `copa_diametro_m = 577` m para uma acácia de `4,08 m` de altura no bairro AABB (o que produziria `261.482 m²` em uma única árvore). O valor foi corrigido para `5,77 m`, reproduzindo exatamente o máximo da Classe A na Tabela 7 do Artigo 2 (`120,18 m²`).
+- **Alturas zeradas (`altura_m == 0`)**: 2 registros com copa superior a 2 m foram convertidos para `NA` (o protocolo do censo media apenas árvores a partir de `0,30 m`).
+- **Sinalização de poda drástica (`poda_drastica`)**: 319 árvores receberam o valor sentinela `copa_diametro_m == 0,07 m` (ou observação textual de poda drástica) e agora possuem indicador booleano explícito.
+- **Correções taxonômicas e de origem**: correção de famílias da Tabela 1 do Artigo 1 (`Aspidosperma pyrifolium` → *Apocynaceae*, `Duranta erecta` → *Verbenaceae*, unificação de *Leguminoseae/Mimosoideae/Mimosaceae* → *Fabaceae*), recuperação de `"Clitoria"` → *Sombreiro* (totalizando os exatos 9 indivíduos reportados nos dois artigos), `"Chuva-de-ouro"` (*Cassia fistula*) e `"Jasmim-manga"` (*Plumeria rubra*), além da limpeza de sufixos `/PORTUGUES/NA` nos nomes vernaculares retornados pelo `{flora}`.

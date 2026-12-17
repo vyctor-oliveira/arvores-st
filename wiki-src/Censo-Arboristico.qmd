@@ -1,0 +1,61 @@
+---
+format:
+  gfm:
+    wrap: none
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+# O Censo Arborístico de Serra Talhada – PE (2011–2012)
+
+Os dados analisados neste projeto provêm do censo completo da arborização das calçadas da zona urbana de **Serra Talhada – PE**, município localizado no Sertão do Pajeú (`07°59'31" S`, `38°17'54" W`, altitude de 429 m, temperatura média anual aproximada de 32 °C e população entre 80 e 100 mil habitantes à época do levantamento).
+
+O levantamento foi conduzido pela **Universidade Federal Rural de Pernambuco — Unidade Acadêmica de Serra Talhada (UFRPE/UAST)**, com apoio financeiro da **Prefeitura Municipal de Serra Talhada (PMST / Secretaria de Obras)**.
+
+## Protocolo de Coleta em Campo
+
+Conforme descrito nos dois artigos originais (Lundgren, Silva & Almeida, 2013; Lundgren & Silva, 2013):
+
+1. **Equipes e abrangência (2011–2012)**: duas equipes de três estagiários da UFRPE/UAST percorreram todas as ruas da área urbana, censitando exclusivamente **árvores localizadas em calçadas** com altura mínima de **0,30 m**.
+2. **Numeração sistemática por rua**:
+   - Escolhia-se inicialmente um dos lados da via.
+   - Media-se a distância do início da rua até a primeira árvore (numerada como 1) e, sucessivamente, a distância até a árvore mais próxima do mesmo lado.
+   - Ao terminar um lado da rua, a equipe atravessava para o lado oposto mantendo a numeração sequencial.
+3. **Variáveis coletadas em planilha**:
+   - Bairro, nome da rua e número do imóvel *(removidos posteriormente na etapa de anonimização deste projeto)*.
+   - Número identificador da árvore, nome comum da espécie, coordenadas GPS, altura estimada, diâmetro da copa e espaçamento entre árvores adjacentes.
+4. **Estimativas dendrométricas**:
+   - **Diâmetro da copa**: medido com trena simples; para o cálculo da área de cobertura vegetal, assumiu-se copa circular (`A = pi * (D / 2)^2`).
+   - **Altura**: estimada pelo método visual de sobreposição de intervalos (um observador enquadra a altura conhecida de outro estagiário próximo ao tronco entre o polegar e o indicador com o braço estendido e conta quantos intervalos cobrem a altura da árvore — método validado por Silva et al., 2012).
+   - **Podas drásticas**: árvores podadas até restarem apenas o tronco e galhos grossos receberam cobertura mínima/nula.
+5. **Identificação botânica**: quando a espécie não era conhecida em campo, anotava-se *Não identificada* e coletava-se material botânico (folhas, frutos e flores, quando disponíveis) para identificação no laboratório da UFRPE.
+
+## Georreferenciamento e Ajuste Posicional
+
+Os pontos coletados com GPS portátil (margem de erro estimada de ~30 m) foram transferidos via **GPS TrackMaker**, tabulados em **Excel** e importados no **ArcGIS 9.2** sobre a base cartográfica georreferenciada dos imóveis urbanos de Serra Talhada.
+
+Cada ponto foi editado manualmente para posicioná-lo em frente ao respectivo imóvel, utilizando o número predial e a distância medida entre árvores adjacentes como referência espacial.
+
+## Delimitação dos Bairros e Classes Sociais (Artigo 2)
+
+Os bairros foram demarcados sobre imagens aéreas do Google Earth seguindo as leis municipais de 1989 a 1995 (catalogadas por Lima Filho, 2000). A divisão em **quatro classes sociais (A, B, C e D)** combinou critérios de infraestrutura urbana (calçamento, água encanada, esgoto e padrão construtivo; Bezerra & Lima, 2011) com a **área média dos terrenos**, estimada sorteando-se aleatoriamente três quarteirões por bairro:
+
+| Classe social | Faixa de área média de terreno | Bairros (Artigo 2) | Extensão de calçadas (km) |
+|:---:|---|---|---:|
+| **A** | `>= 200 m²` | AABB (incl. Várzea) | 46,80 |
+| **B** | `150 a 200 m²` | Nossa Senhora da Penha (Centro), São Cristóvão (incl. Bomba), Nossa Senhora da Conceição (IPSEP) | 95,24 |
+| **C** | `100 a 150 m²` | Bom Jesus (incl. Alto Bom Jesus), São Sebastião, CAGEPE, Tancredo Neves, Caxixola | 57,42 |
+| **D** | `< 100 m²` | Mutirão (e Cachoeira no mapa original) | 7,08 |
+
+## Principais Conclusões dos Artigos Originais
+
+- **Baixa diversidade e concentração em 3 espécies exóticas**: ~91% das árvores pertencem a apenas três espécies exóticas — *Ficus benjamina* (ficus), *Azadirachta indica* (nim indiano) e *Acacia podalyriifolia* (acácia) — aumentando a vulnerabilidade a pragas (como a mosca-branca no ficus) e empobrecendo o suporte à fauna urbana.
+- **Poda excessiva e déficit de sombra**: em uma cidade com média anual de 32 °C, o hábito disseminado de topiaria e podas constantes mantém 77% das árvores abaixo de 4 m e reduz drasticamente a área de sombreamento. Espécies nativas, menos podadas pela população, apresentam copas médias superiores.
+- **Desigualdade socioespacial**: altura média, cobertura arbórea, adensamento por quilômetro de calçada e índice de diversidade de Shannon (`H'`) acompanham positivamente o poder aquisitivo dos bairros (Classe A > B/C > D).
+
+## Referências Originais
+
+- **LUNDGREN, W. J. C.; SILVA, L. F. da; ALMEIDA, A. Q. de.** *Influência das espécies exóticas arbóreas urbanas na área de cobertura da cidade de Serra Talhada – PE*. Revista da Sociedade Brasileira de Arborização Urbana (REVSBAU), ISSN 1980-7694, recebido em 24/10/2012, aceito em 15/09/2013.
+- **LUNDGREN, W. J. C.; SILVA, L. F. da.** *Correlação entre índices das árvores e classes sociais na cidade de Serra Talhada – PE*. Revista da Sociedade Brasileira de Arborização Urbana (REVSBAU), ISSN 1980-7694, recebido em 08/04/2013, aceito em 15/12/2013.

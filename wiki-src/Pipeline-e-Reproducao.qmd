@@ -1,0 +1,87 @@
+---
+format:
+  gfm:
+    wrap: none
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+# Pipeline Reproduzível e Publicação da Wiki
+
+Todo o processamento do projeto é orquestrado pelo [`{targets}`](https://docs.ropensci.org/targets/) em conjunto com [`{tarchetypes}`](https://docs.ropensci.org/tarchetypes/) (`tar_file_read()`, `tar_file()`, `tar_tangle()`, `tar_quarto()`), paralelismo local via [`{crew}`](https://wlandau.github.io/crew/), ambiente R isolado gerenciado pelo [`uvr`](https://github.com/nbafrank/uvr) e documentação multi-página em Quarto (`format: gfm`).
+
+## Fluxo da Pipeline (`_targets.R`)
+
+```mermaid
+flowchart LR
+    ODS["Planilha ODS (2011-2012)"] --> LIM["limpar_arvores()"]
+    REF["R/referencias.R"] --> FLORA["construir_especies_dim() + {flora}"]
+    FLORA --> LIM
+    LIM --> SF["converter_para_sf() EPSG:31984 -> 4326"]
+    SF --> DB["output/arvores_st.sqlite"]
+    SF --> GJ["output/*.geojson + .parquet"]
+    SF --> GL["output/arvores_st.geolibre.json"]
+    SF --> TANGLE["tar_tangle(README.qmd)"]
+    DB --> TANGLE
+    TANGLE --> WIKI["tar_quarto(wiki-src -> wiki/)"]
+    TANGLE --> README["tar_quarto(README.qmd -> README.md)"]
+```
+
+## Estrutura de Diretórios
+
+```text
+arvores-st/
+├── _targets.R                  # Definição declarativa da pipeline {targets}
+├── README.qmd / README.md      # Fonte Quarto GFM + tar_tangle() (gráficos/tabelas) e README
+├── metadata.json               # Metadados do Datasette Lite + 13 canned queries
+├── wiki-src/                   # Projeto Quarto (format: gfm, output-dir: ../wiki)
+│   ├── _quarto.yml
+│   ├── Home.qmd
+│   ├── Censo-Arboristico.qmd
+│   ├── Cobertura-e-Especies.qmd
+│   ├── Classes-Sociais-e-Bairros.qmd
+│   ├── Enriquecimento-Flora.qmd
+│   ├── Banco-de-Dados-SQLite.qmd
+│   ├── Mapa-Interativo-e-GeoJSON.qmd
+│   └── Pipeline-e-Reproducao.qmd
+├── wiki/                       # Clone local de arvores-st.wiki.git (ignorado no Git principal)
+├── R/
+│   ├── referencias.R           # Referências curadas de classes, bairros e espécies
+│   ├── functions.R             # Limpeza, {flora}, geometrias sf e resumos
+│   ├── database.R              # DDL, labels, 6 views SQLite e exportação
+│   ├── graficos.R              # Gráficos dos artigos (ggplot2 + patchwork)
+│   └── geolibre_projeto.R      # Projeto interativo GeoLibre
+├── data/
+│   └── Arvores de Serra Talhada1.ods   # Planilha original (não versionada)
+├── output/                     # SQLite, GeoJSON, GeoParquet, GeoLibre e figuras PNG
+├── uvr.toml / uvr.lock         # Ambiente R reproduzível
+```
+
+## Como Reproduzir Localmente
+
+```bash
+# 1. Sincronizar dependências do ambiente R
+uvr sync
+
+# 2. Ativar o ambiente isolado
+source .uvr/activate
+
+# 3. Validar e executar toda a pipeline em paralelo (padrão: 4 workers {crew}; ajuste com NPROC)
+Rscript -e "targets::tar_validate(); targets::tar_make()"
+# Para alterar o número de workers locais:
+# NPROC=6 Rscript -e "targets::tar_make()"
+```
+
+## Como Publicar Atualizações na Wiki do GitHub
+
+O diretório `wiki/` é um clone independente do repositório `https://github.com/vyctor-oliveira/arvores-st.wiki.git` (listado no `.gitignore` do repositório principal). Sempre que `targets::tar_make()` atualiza as páginas renderizadas em `wiki/`, basta commitar e enviar a partir de `wiki/`:
+
+```bash
+cd wiki
+git status
+git add .
+git commit -m "Atualiza páginas da wiki via Quarto + targets"
+git push
+```

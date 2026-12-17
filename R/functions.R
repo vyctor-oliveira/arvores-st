@@ -71,12 +71,39 @@ calcular_dist_vizinho_m <- function(x, y) {
   dist_nn
 }
 
-calcular_area_copa_liquida_m2 <- function(geom_utm, diametros) {
-  copas <- sf::st_buffer(geom_utm, dist = diametros / 2)
-  as.numeric(sf::st_area(sf::st_union(copas)))
+calcular_metricas_grupo <- function(sub, area_liquida) {
+  area_bruta <- sum(sub$area_copa_m2, na.rm = TRUE)
+  especies_validas <- as.character(sub$especie)[eh_identificada(sub$especie)]
+
+  list(
+    n_arvores = nrow(sub),
+    riqueza_especies = length(unique(especies_validas)),
+    indice_shannon = round(calcular_shannon(sub$especie), 3),
+    pct_exoticas = round(
+      100 * mean(sub$origem == "Exótica", na.rm = TRUE),
+      2
+    ),
+    pct_nativas_caatinga = round(
+      100 * mean(sub$origem == "Nativa da Caatinga", na.rm = TRUE),
+      2
+    ),
+    pct_nativas_brasil = round(
+      100 * mean(sub$origem == "Nativa do Brasil", na.rm = TRUE),
+      2
+    ),
+    pct_poda_drastica = round(100 * mean(sub$poda_drastica), 2),
+    altura_media_m = round(mean(sub$altura_m, na.rm = TRUE), 2),
+    altura_mediana_m = round(stats::median(sub$altura_m, na.rm = TRUE), 2),
+    copa_diametro_medio_m = round(mean(sub$copa_diametro_m, na.rm = TRUE), 2),
+    area_copa_media_m2 = round(mean(sub$area_copa_m2, na.rm = TRUE), 2),
+    area_copa_mediana_m2 = round(stats::median(sub$area_copa_m2, na.rm = TRUE), 2),
+    area_copa_bruta_m2 = round(area_bruta, 2),
+    area_copa_liquida_m2 = round(area_liquida, 2),
+    sobreposicao_copa_pct = round(100 * (1 - area_liquida / area_bruta), 2)
+  )
 }
 
-construir_bairros_dim <- function(bairros_ref) {
+construir_bairros_dim <- function(bairros_ref = obter_bairros_ref()) {
   bairros_ref |>
     dplyr::distinct(bairro_censo, bairro_oficial, classe_social) |>
     dplyr::arrange(classe_social, bairro_censo) |>
@@ -91,7 +118,7 @@ construir_bairros_dim <- function(bairros_ref) {
     dplyr::select(bairro_id, bairro_censo, bairro_oficial, label, classe_social)
 }
 
-construir_especies_dim <- function(especies_ref) {
+construir_especies_dim <- function(especies_ref = obter_especies_ref()) {
   base_esp <- especies_ref |>
     dplyr::distinct(especie, nome_cientifico_artigo, familia_artigo, origem) |>
     dplyr::arrange(especie)
@@ -106,7 +133,7 @@ construir_especies_dim <- function(especies_ref) {
   flora_res <- flora::get.taxa(
     nomes_consulta,
     replace.synonyms = TRUE,
-    suggest.names = TRUE,
+    suggest.names = FALSE,
     life.form = TRUE,
     habitat = TRUE,
     vegetation.type = TRUE,
@@ -216,11 +243,11 @@ construir_especies_dim <- function(especies_ref) {
 
 limpar_arvores <- function(
   arvores_brutas,
-  bairros_ref,
   bairros_dim,
-  especies_ref,
   especies_dim,
-  classes_ref
+  bairros_ref = obter_bairros_ref(),
+  especies_ref = obter_especies_ref(),
+  classes_ref = obter_classes_ref()
 ) {
   bairros_map <- bairros_ref |>
     dplyr::mutate(bairro_chave = normalizar_chave(bairro_original)) |>
@@ -370,7 +397,7 @@ limpar_arvores <- function(
     )
 }
 
-converter_para_sf <- function(arvores_limpas) {
+converter_para_utm <- function(arvores_limpas) {
   arvores_utm <- sf::st_as_sf(
     arvores_limpas,
     coords = c("utm_x", "utm_y"),
@@ -381,20 +408,25 @@ converter_para_sf <- function(arvores_limpas) {
   coords_utm <- sf::st_coordinates(arvores_utm)
   dist_vizinho <- calcular_dist_vizinho_m(coords_utm[, "X"], coords_utm[, "Y"])
 
+  arvores_utm |>
+    dplyr::mutate(dist_vizinho_m = round(dist_vizinho, 2)) |>
+    dplyr::relocate(dist_vizinho_m, .after = distancia_entre_arvores_m)
+}
+
+converter_para_sf <- function(arvores_utm) {
   arvores_wgs84 <- sf::st_transform(arvores_utm, crs = 4326)
   coords_wgs84 <- sf::st_coordinates(arvores_wgs84)
 
   arvores_wgs84 |>
     dplyr::mutate(
       longitude = coords_wgs84[, "X"],
-      latitude = coords_wgs84[, "Y"],
-      dist_vizinho_m = round(dist_vizinho, 2)
+      latitude = coords_wgs84[, "Y"]
     ) |>
-    dplyr::relocate(longitude, latitude, .after = utm_y) |>
-    dplyr::relocate(dist_vizinho_m, .after = distancia_entre_arvores_m)
+    dplyr::relocate(longitude, latitude, .after = utm_y)
 }
 
 preparar_arvores_mapa_sf <- function(arvores_sf) {
+  invisible(loadNamespace("sf"))
   fmt_num <- function(x, sufixo = "") {
     dplyr::if_else(
       is.na(x),
@@ -466,10 +498,10 @@ preparar_arvores_mapa_sf <- function(arvores_sf) {
     )
 }
 
-gerar_copas_mapa_sf <- function(arvores_sf) {
-  arvores_com_copa <- arvores_sf |>
-    dplyr::filter(!poda_drastica, copa_diametro_m > 0.07) |>
-    sf::st_transform(crs = 31984)
+gerar_copas_mapa_sf <- function(arvores_utm) {
+  invisible(loadNamespace("sf"))
+  arvores_com_copa <- arvores_utm |>
+    dplyr::filter(!poda_drastica, copa_diametro_m > 0.07)
 
   sf::st_buffer(
     arvores_com_copa,
@@ -489,54 +521,66 @@ gerar_copas_mapa_sf <- function(arvores_sf) {
     )
 }
 
-resumir_bairros_sf <- function(arvores_sf) {
-  arvores_utm <- sf::st_transform(arvores_sf, crs = 31984)
+calcular_copas_bairros_utm <- function(arvores_utm, n_quad_segs = 8L) {
+  copas_geom <- sf::st_buffer(
+    sf::st_geometry(arvores_utm),
+    dist = arvores_utm$copa_diametro_m / 2,
+    nQuadSegs = n_quad_segs
+  )
+  grupos <- split(seq_len(nrow(arvores_utm)), arvores_utm$bairro_id)
+
+  linhas <- lapply(grupos, function(idx) {
+    uniao <- sf::st_union(copas_geom[idx])
+    sf::st_sf(
+      bairro_id = as.integer(arvores_utm$bairro_id[idx[1]]),
+      classe_social = as.character(arvores_utm$classe_social[idx[1]]),
+      area_copa_liquida_m2 = as.numeric(sf::st_area(uniao)),
+      geometry = uniao
+    )
+  })
+
+  do.call(rbind, linhas)
+}
+
+resumir_bairros_sf <- function(arvores_utm, copas_bairros_utm) {
+  invisible(loadNamespace("sf"))
+  areas_liq <- stats::setNames(
+    copas_bairros_utm$area_copa_liquida_m2,
+    as.character(copas_bairros_utm$bairro_id)
+  )
   grupos <- split(seq_len(nrow(arvores_utm)), arvores_utm$bairro_id)
 
   linhas <- lapply(grupos, function(idx) {
     sub <- arvores_utm[idx, ]
-    area_bruta <- sum(sub$area_copa_m2, na.rm = TRUE)
-    area_liquida <- calcular_area_copa_liquida_m2(
-      sf::st_geometry(sub),
-      sub$copa_diametro_m
-    )
+    b_id <- as.integer(sub$bairro_id[1])
+    area_liquida <- areas_liq[[as.character(b_id)]]
+    met <- calcular_metricas_grupo(sub, area_liquida)
 
     multiponto <- sf::st_union(sf::st_geometry(sub))
     envoltoria <- sf::st_concave_hull(multiponto, ratio = 0.25) |>
       sf::st_buffer(dist = 15)
 
-    especies_validas <- as.character(sub$especie)[eh_identificada(sub$especie)]
-
     sf::st_sf(
-      bairro_id = as.integer(sub$bairro_id[1]),
+      bairro_id = b_id,
       bairro_censo = as.character(sub$bairro_censo[1]),
       bairro_oficial = as.character(sub$bairro[1]),
       label = as.character(sub$bairro_label[1]),
       classe_social = as.character(sub$classe_social[1]),
       cor_classe = as.character(sub$cor_classe[1]),
-      n_arvores = nrow(sub),
-      riqueza_especies = length(unique(especies_validas)),
-      indice_shannon = round(calcular_shannon(sub$especie), 3),
-      pct_exoticas = round(
-        100 * mean(sub$origem == "Exótica", na.rm = TRUE),
-        2
-      ),
-      pct_nativas_caatinga = round(
-        100 * mean(sub$origem == "Nativa da Caatinga", na.rm = TRUE),
-        2
-      ),
-      pct_nativas_brasil = round(
-        100 * mean(sub$origem == "Nativa do Brasil", na.rm = TRUE),
-        2
-      ),
-      pct_poda_drastica = round(100 * mean(sub$poda_drastica), 2),
-      altura_media_m = round(mean(sub$altura_m, na.rm = TRUE), 2),
-      altura_mediana_m = round(stats::median(sub$altura_m, na.rm = TRUE), 2),
-      copa_diametro_medio_m = round(mean(sub$copa_diametro_m, na.rm = TRUE), 2),
-      area_copa_media_m2 = round(mean(sub$area_copa_m2, na.rm = TRUE), 2),
-      area_copa_bruta_m2 = round(area_bruta, 2),
-      area_copa_liquida_m2 = round(area_liquida, 2),
-      sobreposicao_copa_pct = round(100 * (1 - area_liquida / area_bruta), 2),
+      n_arvores = met$n_arvores,
+      riqueza_especies = met$riqueza_especies,
+      indice_shannon = met$indice_shannon,
+      pct_exoticas = met$pct_exoticas,
+      pct_nativas_caatinga = met$pct_nativas_caatinga,
+      pct_nativas_brasil = met$pct_nativas_brasil,
+      pct_poda_drastica = met$pct_poda_drastica,
+      altura_media_m = met$altura_media_m,
+      altura_mediana_m = met$altura_mediana_m,
+      copa_diametro_medio_m = met$copa_diametro_medio_m,
+      area_copa_media_m2 = met$area_copa_media_m2,
+      area_copa_bruta_m2 = met$area_copa_bruta_m2,
+      area_copa_liquida_m2 = met$area_copa_liquida_m2,
+      sobreposicao_copa_pct = met$sobreposicao_copa_pct,
       dist_vizinho_mediana_m = round(
         stats::median(sub$dist_vizinho_m, na.rm = TRUE),
         2
@@ -550,53 +594,42 @@ resumir_bairros_sf <- function(arvores_sf) {
     sf::st_transform(crs = 4326)
 }
 
-resumir_classes_sociais <- function(arvores_sf, classes_ref) {
-  arvores_utm <- sf::st_transform(arvores_sf, crs = 31984)
-  grupos <- split(seq_len(nrow(arvores_utm)), arvores_utm$classe_social)
+resumir_classes_sociais <- function(
+  arvores_limpas,
+  copas_bairros_utm,
+  classes_ref = obter_classes_ref()
+) {
+  invisible(loadNamespace("sf"))
+  grupos <- split(seq_len(nrow(arvores_limpas)), arvores_limpas$classe_social)
 
   resumo <- do.call(
     rbind,
     lapply(names(grupos), function(cl) {
-      sub <- arvores_utm[grupos[[cl]], ]
-      area_bruta <- sum(sub$area_copa_m2, na.rm = TRUE)
-      area_liquida <- calcular_area_copa_liquida_m2(
-        sf::st_geometry(sub),
-        sub$copa_diametro_m
-      )
-
-      especies_validas <- as.character(sub$especie)[eh_identificada(sub$especie)]
+      sub <- arvores_limpas[grupos[[cl]], ]
+      sub_copas <- copas_bairros_utm[copas_bairros_utm$classe_social == cl, ]
+      area_liquida <- if (nrow(sub_copas) == 1L) {
+        sub_copas$area_copa_liquida_m2
+      } else {
+        as.numeric(sf::st_area(sf::st_union(sf::st_geometry(sub_copas))))
+      }
+      met <- calcular_metricas_grupo(sub, area_liquida)
 
       data.frame(
         classe_social = cl,
-        n_arvores = nrow(sub),
-        riqueza_especies = length(unique(especies_validas)),
-        indice_shannon = round(calcular_shannon(sub$especie), 3),
-        pct_exoticas = round(
-          100 * mean(sub$origem == "Exótica", na.rm = TRUE),
-          2
-        ),
-        pct_nativas_caatinga = round(
-          100 * mean(sub$origem == "Nativa da Caatinga", na.rm = TRUE),
-          2
-        ),
-        pct_nativas_brasil = round(
-          100 * mean(sub$origem == "Nativa do Brasil", na.rm = TRUE),
-          2
-        ),
-        pct_poda_drastica = round(100 * mean(sub$poda_drastica), 2),
-        altura_media_m = round(mean(sub$altura_m, na.rm = TRUE), 2),
-        altura_mediana_m = round(stats::median(sub$altura_m, na.rm = TRUE), 2),
-        area_copa_media_m2 = round(mean(sub$area_copa_m2, na.rm = TRUE), 2),
-        area_copa_mediana_m2 = round(
-          stats::median(sub$area_copa_m2, na.rm = TRUE),
-          2
-        ),
-        area_copa_bruta_m2 = round(area_bruta, 2),
-        area_copa_liquida_m2 = round(area_liquida, 2),
-        sobreposicao_copa_pct = round(
-          100 * (1 - area_liquida / area_bruta),
-          2
-        ),
+        n_arvores = met$n_arvores,
+        riqueza_especies = met$riqueza_especies,
+        indice_shannon = met$indice_shannon,
+        pct_exoticas = met$pct_exoticas,
+        pct_nativas_caatinga = met$pct_nativas_caatinga,
+        pct_nativas_brasil = met$pct_nativas_brasil,
+        pct_poda_drastica = met$pct_poda_drastica,
+        altura_media_m = met$altura_media_m,
+        altura_mediana_m = met$altura_mediana_m,
+        area_copa_media_m2 = met$area_copa_media_m2,
+        area_copa_mediana_m2 = met$area_copa_mediana_m2,
+        area_copa_bruta_m2 = met$area_copa_bruta_m2,
+        area_copa_liquida_m2 = met$area_copa_liquida_m2,
+        sobreposicao_copa_pct = met$sobreposicao_copa_pct,
         stringsAsFactors = FALSE
       )
     })
