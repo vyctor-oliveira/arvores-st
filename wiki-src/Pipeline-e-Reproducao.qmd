@@ -25,7 +25,7 @@ flowchart LR
     SF --> GL["output/arvores_st.geolibre.json"]
     SF --> TANGLE["tar_tangle(README.qmd)"]
     DB --> TANGLE
-    TANGLE --> WIKI["tar_quarto(wiki-src -> wiki/)"]
+    TANGLE --> WIKI["wiki_* (8 páginas paralelas via {crew})"]
     TANGLE --> README["tar_quarto(README.qmd -> README.md)"]
 ```
 
@@ -52,7 +52,9 @@ arvores-st/
 │   ├── functions.R             # Limpeza, {flora}, geometrias sf e resumos
 │   ├── database.R              # DDL, labels, 6 views SQLite e exportação
 │   ├── graficos.R              # Gráficos dos artigos (ggplot2 + patchwork)
-│   └── geolibre_projeto.R      # Projeto interativo GeoLibre
+│   ├── geolibre_projeto.R      # Projeto interativo GeoLibre
+│   ├── datasette_metadata.R    # Metadados do Datasette Lite e 13 canned queries
+│   └── wiki.R                  # Renderização paralela da Wiki e resumo do README
 ├── data/
 │   └── Arvores de Serra Talhada1.ods   # Planilha original (não versionada)
 ├── output/                     # SQLite, GeoJSON, GeoParquet, GeoLibre e figuras PNG

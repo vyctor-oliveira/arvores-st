@@ -1,6 +1,38 @@
-data/Arvores de Serra Talhada1.ods
-data/.~lock.Arvores de Serra Talhada1.ods#
-/.uvr/library/
-/.uvr/activate*
+# Dados brutos não anonimizados e locks de planilhas
+data/*.ods
+data/*.xlsx
+data/*.xls
+data/.~lock.*
+
+# Ambiente local uvr e cache do {targets}
+/.uvr/
 _targets/
+
+# Configurações locais de IDE/editor (evita vazar /home/<usuario> e caminhos locais)
+.vscode/
+.positron/
+.Rproj.user/
+*.Rproj
+
+# Sessão R, histórico, variáveis de ambiente e credenciais locais
+.Rhistory
+.RData
+.Ruserdata
+.Renviron
+.env
+.env.*
+*.local
+
+# Artefatos temporários do Quarto e clone local da Wiki
+/.quarto/
+**/.quarto/
+*_cache/
+*_files/
 wiki/
+
+# Arquivos temporários e de sistema operacional
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.bak
