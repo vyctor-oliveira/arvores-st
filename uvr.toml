@@ -2,12 +2,16 @@
 name = "arvores-st"
 
 [dependencies]
+DBI = "*"
+RSQLite = "*"
 dplyr = "*"
-freshr = "*"
+geolibre = "*"
 janitor = "*"
+qs2 = "*"
 readODS = "*"
-readr = "*"
 sf = "*"
 tarchetypes = "*"
 targets = "*"
-tibble = "*"
+
+[dependencies.flora]
+git = "gustavobio/flora"
