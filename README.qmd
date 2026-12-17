@@ -1,0 +1,357 @@
+---
+format:
+  gfm:
+    wrap: none
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+arvores_sf <- targets::tar_read(arvores_sf)
+fig_sao_cristovao <- targets::tar_read(figura_sao_cristovao)
+fig_histogramas <- targets::tar_read(figura_histogramas_cobertura)
+tab_variedade <- targets::tar_read(tab_variedade_especies)
+tab_origem <- targets::tar_read(tab_estatisticas_origem)
+tab_por_classe <- targets::tar_read(tab_especies_por_classe)
+tab_est_classe <- targets::tar_read(tab_estatisticas_classe)
+bairros_resumo <- sf::st_drop_geometry(targets::tar_read(bairros_resumo_sf))
+classes_resumo <- targets::tar_read(classes_sociais_resumo)
+
+total_arvores <- nrow(arvores_sf)
+n_especies_ident <- sum(!grepl("^Não identificada", tab_variedade$especie))
+n_podas <- sum(arvores_sf$poda_drastica)
+pct_podas <- round(100 * n_podas / total_arvores, 2)
+area_bruta_total <- sum(bairros_resumo$area_copa_bruta_m2)
+area_liquida_total <- sum(bairros_resumo$area_copa_liquida_m2)
+sobreposicao_total <- round(100 * (1 - area_liquida_total / area_bruta_total), 2)
+altura_media_geral <- round(mean(arvores_sf$altura_m, na.rm = TRUE), 2)
+copa_diam_medio <- round(mean(arvores_sf$copa_diametro_m, na.rm = TRUE), 2)
+
+fmt_br <- function(x, dec = 2) {
+  format(round(x, dec), big.mark = ".", decimal.mark = ",", nsmall = dec, trim = TRUE)
+}
+fmt_int <- function(x) {
+  format(as.integer(x), big.mark = ".", trim = TRUE)
+}
+```
+
+# Árvores Urbanas de Serra Talhada – PE
+
+Pipeline reproduzível em R (`{targets}` + `{tarchetypes}` + `uvr`) para limpeza, anonimização, enriquecimento taxonômico (via `{flora}` / Flora e Funga do Brasil), análise geoespacial, estruturação em banco relacional **SQLite**, exportação de camadas **GeoJSON** otimizadas para mapas interativos com ícones, geração do projeto interativo **GeoLibre** ([`output/arvores_st.geolibre.json`](output/arvores_st.geolibre.json)) e reprodução dos gráficos e tabelas dos artigos originais do **Censo Arborístico de Serra Talhada – PE (2011–2012)**.
+
+---
+
+## O Censo Arborístico de Serra Talhada – PE (2011–2012)
+
+Os dados deste repositório têm origem no censo completo da arborização das calçadas da área urbana de **Serra Talhada – PE** (`07°59'31" S`, `38°17'54" W`, altitude de 429 m, Sertão do Pajeú, clima semiárido com temperatura média anual em torno de 32 °C), conduzido pela **Universidade Federal Rural de Pernambuco — Unidade Acadêmica de Serra Talhada (UFRPE/UAST)** com apoio financeiro da **Prefeitura Municipal de Serra Talhada (PMST / Secretaria de Obras)**.
+
+### Como o censo foi realizado
+
+Segundo a metodologia descrita nos dois artigos científicos originais (Lundgren, Silva & Almeida, 2013; Lundgren & Silva, 2013):
+
+1. **Coleta em campo (2011–2012)**: duas equipes compostas por três estagiários da UFRPE/UAST percorreram todas as ruas da zona urbana registrando exclusivamente **árvores localizadas em calçadas** com altura mínima de **0,30 m**.
+2. **Protocolo de numeração por rua**: em cada via, escolhia-se inicialmente um dos lados, medindo-se a distância do início da rua até a primeira árvore (numerada como 1) e, em seguida, o espaçamento até a árvore seguinte do mesmo lado; ao final da via, a equipe atravessava para o lado oposto mantendo a numeração contínua.
+3. **Variáveis registradas**: bairro, rua, número do imóvel, número identificador da árvore, nome comum da espécie, coordenadas geográficas (GPS), altura estimada, diâmetro da copa e espaçamento entre árvores adjacentes.
+4. **Medições dendrométricas**:
+   - **Diâmetro da copa**: medido diretamente com trena simples; para o cálculo da área de cobertura vegetal, assumiu-se projeção circular da copa (`A = pi * (D / 2)^2`).
+   - **Altura**: estimada pelo método visual de sobreposição de intervalos (um observador enquadra a altura conhecida de um segundo estagiário posicionado junto ao tronco entre os dedos polegar e indicador, contando quantos intervalos cobrem a altura total da árvore — técnica validada por Silva et al., 2012).
+   - **Podas drásticas**: árvores com remoção completa de folhas e galhos finos (restando apenas tronco/galhos grossos) foram registradas com cobertura nula/mínima.
+5. **Identificação botânica**: quando a espécie não era reconhecida em campo, registrava-se como *Não identificada* e coletavam-se folhas, frutos e flores (quando disponíveis) para posterior identificação no laboratório da UFRPE.
+6. **Georreferenciamento e correção posicional**: os pontos coletados em GPS portátil (margem de erro aproximada de 30 m) foram transferidos via **GPS TrackMaker**, tabulados em **Excel** e importados no **ArcGIS 9.2** sobre a base urbana de imóveis georreferenciados. Cada ponto foi editado manualmente e posicionado em frente ao respectivo imóvel com auxílio do número predial e da distância entre árvores.
+7. **Delimitação dos bairros e classes sociais (Artigo 2)**: os limites dos bairros foram demarcados sobre imagens aéreas do Google Earth seguindo as leis municipais de 1989 a 1995 (catalogadas por Lima Filho, 2000). A divisão em **quatro classes sociais (A, B, C e D)** combinou critérios de infraestrutura urbana (Bezerra & Lima, 2011) e a **área média dos terrenos** estimada em três quarteirões sorteados aleatoriamente por bairro:
+   - **Classe A** (`>= 200 m²`): AABB (incluindo Várzea).
+   - **Classe B** (`150 a 200 m²`): Nossa Senhora da Penha (Centro), São Cristóvão (incluindo Bomba) e Nossa Senhora da Conceição (IPSEP).
+   - **Classe C** (`100 a 150 m²`): Bom Jesus (incluindo Alto Bom Jesus), São Sebastião, CAGEPE, Tancredo Neves e Caxixola.
+   - **Classe D** (`< 100 m²`): Mutirão (e Cachoeira no mapa do Artigo 2).
+
+### Principais conclusões dos artigos originais
+
+- **Forte dominância de exóticas**: cerca de 91% de toda a arborização urbana concentra-se em apenas três espécies exóticas — *Ficus benjamina* (ficus), *Azadirachta indica* (nim indiano) e *Acacia podalyriifolia* (acácia) — o que favorece pragas (como a mosca-branca no ficus) e reduz a oferta de recursos para a fauna local.
+- **Impacto da poda/topiaria no sombreamento**: o hábito disseminado de podas constantes e topiarias mantém a maioria das árvores abaixo de 4 m de altura e com copas reduzidas; espécies nativas tendem a sofrer menos podas sistemáticas e apresentam copas médias maiores.
+- **Desigualdade socioespacial**: os indicadores de arborização (altura, área de cobertura, adensamento por quilômetro de calçada e índice de diversidade de Shannon `H'`) acompanham diretamente as classes sociais, com os maiores valores na Classe A e os menores na Classe D.
+
+---
+
+## Resumo do Conjunto Processado
+
+| Indicador | Valor |
+|---|---:|
+| Total de árvores georreferenciadas | `r fmt_int(total_arvores)` |
+| Espécies identificadas (resolvidas no `{flora}`) | `r n_especies_ident` (47) |
+| Espécies endêmicas do Brasil (`{flora}`) | 7 (63 indivíduos) |
+| Espécies ameaçadas MMA 2022 (`EN`) | 1 (*Paubrasilia echinata* — 30 indivíduos) |
+| Árvores com poda drástica (`copa <= 0,07 m` ou anotação) | `r fmt_int(n_podas)` (`r fmt_br(pct_podas)`%) |
+| Altura média / diâmetro médio de copa | `r fmt_br(altura_media_geral)` m / `r fmt_br(copa_diam_medio)` m |
+| Cobertura arbórea bruta (soma das copas) | `r fmt_br(area_bruta_total, 1)` m² |
+| Cobertura arbórea líquida (união espacial sem sobreposição) | `r fmt_br(area_liquida_total, 1)` m² (sobreposição de `r fmt_br(sobreposicao_total)`%) |
+
+---
+
+## Reprodução dos Gráficos e Tabelas dos Artigos
+
+Os gráficos e tabelas abaixo são reproduzidos diretamente pela etapa literária [`reproducao_artigos.qmd`](reproducao_artigos.qmd) (`tarchetypes::tar_tangle()`) e pelas `VIEW`s SQL criadas em [`output/arvores_st.sqlite`](output/arvores_st.sqlite), com este `README.md` gerado automaticamente via Quarto (`format: gfm`).
+
+### Parte I — Cobertura Arbórea e Composição de Espécies (Artigo 1)
+
+```{=html}
+<details>
+<summary><strong>Figura 1 (Artigo 1, Fig. 2) — Recorte do bairro São Cristóvão com área circular real das copas</strong></summary>
+```
+
+![Recorte do bairro São Cristóvão com copas em escala métrica real](`r fig_sao_cristovao`)
+
+```{=html}
+</details>
+```
+
+```{=html}
+<details>
+<summary><strong>Tabela 1 (Artigo 1, Tab. 1) — Variedade de espécies encontradas em Serra Talhada (SQLite: <code>vw_variedade_especies</code>)</strong></summary>
+```
+
+```{r}
+#| results: asis
+tbl1 <- tab_variedade |>
+  dplyr::transmute(
+    `Nome científico` = dplyr::if_else(
+      nome_cientifico == "—",
+      "—",
+      paste0("*", nome_cientifico, "*")
+    ),
+    `Nome comum` = especie,
+    `Família` = familia,
+    `Qt.` = fmt_int(quantidade),
+    `%` = paste0(fmt_br(participacao_pct), "%"),
+    `Origem` = origem
+  )
+cat(knitr::kable(tbl1, format = "pipe", align = c("l", "l", "l", "r", "r", "l")), sep = "\n")
+```
+
+```{=html}
+</details>
+```
+
+```{=html}
+<details>
+<summary><strong>Figura 2 (Artigo 1, Fig. 3) — Histogramas das áreas de cobertura (m²): árvores nativas e exóticas</strong></summary>
+```
+
+![Histogramas das áreas de cobertura das árvores nativas e exóticas](`r fig_histogramas`)
+
+```{=html}
+</details>
+```
+
+```{=html}
+<details>
+<summary><strong>Tabela 2 (Artigo 1, Tab. 2) — Estatística descritiva da área de cobertura (m²) das árvores nativas e exóticas (SQLite: <code>vw_estatisticas_origem</code>)</strong></summary>
+```
+
+```{r}
+#| results: asis
+tbl2 <- tab_origem |>
+  dplyr::transmute(
+    `Grupo` = grupo,
+    `Nº árvores` = fmt_int(n_arvores),
+    `Média (m²)` = fmt_br(media),
+    `Mediana (m²)` = fmt_br(mediana),
+    `Moda (m²)` = fmt_br(moda),
+    `Variância` = fmt_br(variancia),
+    `Desvio padrão` = fmt_br(desvio_padrao),
+    `Máximo` = fmt_br(maximo),
+    `Mínimo` = fmt_br(minimo),
+    `1º Quartil` = fmt_br(q1),
+    `3º Quartil` = fmt_br(q3)
+  )
+cat(knitr::kable(tbl2, format = "pipe", align = c("l", rep("r", 10))), sep = "\n")
+```
+
+```{=html}
+</details>
+```
+
+### Parte II — Distribuição por Classes Sociais (Artigo 2)
+
+```{=html}
+<details>
+<summary><strong>Tabela 3 (Artigo 2, Tab. 5) — Quantidade de indivíduos das espécies arbóreas por classe social (SQLite: <code>vw_especies_por_classe</code>)</strong></summary>
+```
+
+```{r}
+#| results: asis
+tbl3 <- tab_por_classe |>
+  dplyr::transmute(
+    `Nome comum` = especie,
+    `Nome científico` = dplyr::if_else(
+      nome_cientifico == "—",
+      "—",
+      paste0("*", nome_cientifico, "*")
+    ),
+    `Origem` = origem,
+    `Classe A` = fmt_int(classe_a),
+    `Classe B` = fmt_int(classe_b),
+    `Classe C` = fmt_int(classe_c),
+    `Classe D` = fmt_int(classe_d),
+    `Total` = fmt_int(total)
+  )
+cat(knitr::kable(tbl3, format = "pipe", align = c("l", "l", "l", rep("r", 5))), sep = "\n")
+```
+
+```{=html}
+</details>
+```
+
+```{=html}
+<details>
+<summary><strong>Tabela 4 (Artigo 2, Tab. 7) — Estatísticas descritivas para altura e cobertura por classe social (SQLite: <code>vw_estatisticas_classe_social</code>)</strong></summary>
+```
+
+```{r}
+#| results: asis
+tbl4 <- tab_est_classe |>
+  dplyr::transmute(
+    `Classe social` = classe_social,
+    `Índices` = indice,
+    `Estatísticas descritivas` = estatisticas_descritivas
+  )
+cat(knitr::kable(tbl4, format = "pipe", align = c("c", "l", "l")), sep = "\n")
+```
+
+```{=html}
+</details>
+```
+
+---
+
+## Tratamento, Anonimização e Enriquecimento Aplicados
+
+- **Anonimização**: remoção das colunas `rua` e `no_da_casa` para evitar identificação direta de residências.
+- **Correção de inconsistências validadas pelos artigos**:
+  - `arv_id == 4352` (AABB, Acácia): erro de vírgula decimal em `copa_diametro_m` (`577` m → `5,77` m), validado pelo máximo da Classe A na Tabela 7 do Artigo 2 (`120,18 m²`).
+  - `altura_m == 0` em 2 registros com copa > 2 m convertido para `NA` (altura mínima medida no censo foi `0,30 m`).
+  - Valor sentinela `copa_diametro_m == 0,07` m (319 árvores) sinalizado explicitamente na coluna `poda_drastica`.
+  - Coordenadas brutas renomeadas para `utm_x`/`utm_y` (`EPSG:31984`, SIRGAS 2000 / UTM 24S) e reprojetadas para `longitude`/`latitude` em WGS84 (`EPSG:4326`).
+- **Padronização de bairros sem perda socioespacial**: distinção entre `bairro_oficial` e `bairro_censo`, preservando **CAGEPE** (Classe C) separado de **Mutirão** (Classe D), ambos pertencentes ao bairro oficial *José Tomé de Souza*.
+- **Enriquecimento taxonômico via `{flora}`**: atualização de sinonímias (*Paubrasilia echinata*, *Cenostigma pyramidale*, *Moquilea tomentosa*, *Talipariti pernambucense*, *Sterculia apetala*), família (APG IV), gênero, ID Flora do Brasil, estabelecimento, endemismo, domínios fitogeográficos, ocorrência por UF e em Pernambuco, forma de vida, habitat, tipo de vegetação, nomes vernaculares limpos e categoria de ameaça (CNCFlora / MMA 2022).
+- **Análise espacial das copas e vizinhança**: cálculo em `EPSG:31984` da **cobertura líquida sem sobreposição de copas** (`sf::st_union()` — resolvendo a limitação apontada no Artigo 1) e da distância euclidiana até a árvore mais próxima (`dist_vizinho_m`).
+
+---
+
+## Estrutura do Projeto
+
+```text
+arvores-st/
+├── _targets.R                  # Definição declarativa do pipeline {targets}
+├── reproducao_artigos.qmd      # Etapa de gráficos e tabelas via tarchetypes::tar_tangle()
+├── README.qmd                  # Fonte Quarto (format: gfm) que gera README.md via tar_quarto()
+├── README.md                   # Documentação renderizada em GitHub Flavored Markdown
+├── R/
+│   ├── referencias.R           # Tabelas curadas de classes sociais, bairros e espécies
+│   ├── functions.R             # Limpeza, enriquecimento {flora}, geometrias sf e resumos
+│   ├── database.R              # DDL, dicionário de dados (labels), views SQLite e exportação
+│   ├── graficos.R              # Reprodução dos gráficos dos artigos com ggplot2 + patchwork
+│   └── geolibre_projeto.R      # Montagem e exportação do mapa interativo GeoLibre
+├── data/
+│   └── Arvores de Serra Talhada1.ods   # Planilha original (não versionada no Git)
+├── reference/                  # Artigos científicos originais (não versionados no Git)
+├── output/
+│   ├── arvores_st.sqlite       # Banco relacional SQLite (tabelas, FKs, labels e 6 views)
+│   ├── arvores_st.geolibre.json# Projeto interativo GeoLibre (9 camadas + legenda)
+│   ├── arvores.geojson         # Pontos RFC 7946 prontos para ícones e popups
+│   ├── arvores_copas.geojson   # Polígonos circulares das copas em escala real
+│   ├── bairros_resumo.geojson  # Contornos dos bairros com indicadores ecológicos
+│   ├── arvores.parquet         # Camada geoespacial completa em GeoParquet
+│   └── figuras/
+│       ├── mapa_sao_cristovao_copas.png
+│       └── histogramas_cobertura_nativas_exoticas.png
+├── uvr.toml                    # Manifesto de dependências R
+└── uvr.lock                    # Lockfile reproduzível
+```
+
+---
+
+## Produtos Gerados (`output/`)
+
+### 1. Banco de Dados Relacional (`output/arvores_st.sqlite`)
+
+Banco SQLite normalizado com `PRAGMA foreign_keys = ON`, chaves primárias, chaves estrangeiras validadas (`PRAGMA foreign_key_check`), índices, tabela de labels/metadados e **6 views**:
+
+- **Tabelas**: `classes_sociais` (4), `bairros` (10), `especies` (51), `sinonimos_bairros` (16), `sinonimos_especies` (97), `arvores` (8.275), `bairros_resumo` (10), `classes_sociais_resumo` (4) e `dicionario_dados` (84 colunas com `label`, `tipo`, `unidade` e `descricao`).
+- **Views analíticas e dos artigos**:
+  - `vw_arvores_completa` e `vw_bairros_completa`
+  - `vw_variedade_especies` (Artigo 1, Tabela 1)
+  - `vw_estatisticas_origem` (Artigo 1, Tabela 2)
+  - `vw_especies_por_classe` (Artigo 2, Tabela 5)
+  - `vw_estatisticas_classe_social` (Artigo 2, Tabela 7)
+
+### 2. Projeto Interativo GeoLibre (`output/arvores_st.geolibre.json`)
+
+Projeto portável compatível com [GeoLibre Web](https://web.geolibre.app/), GeoLibre Desktop e `{geolibre}` em R, com **9 camadas alternáveis**, legenda, enquadramento automático em Serra Talhada e descrição completa + dados taxonômicos (`{flora}`), dendrométricos e socioespaciais ao clicar em cada ponto:
+
+1. `Bairros — Diversidade (Shannon)` (coroplético por índice de Shannon)
+2. `Copas das Árvores (Área Real)` (polígonos reais das copas, pronto para extrusão 3D por `altura_m`)
+3. `Mapa de Calor — Densidade Arbórea` (heatmap)
+4. `Árvores — Exóticas` (8.066)
+5. `Árvores — Não identificadas` (68)
+6. `Árvores — Nativas do Brasil` (81)
+7. `Árvores — Nativas da Caatinga` (60)
+8. `Destaque — Pau-Brasil (Ameaçada EN)` (30)
+9. `Destaque — Podas Drásticas` (319)
+
+### 3. GeoJSON para Mapas Interativos com Ícones
+
+Todos os GeoJSON seguem **RFC 7946** (`EPSG:4326`, precisão de 6 casas decimais) com `id` inteiro no nível raiz de cada `Feature`:
+
+- `output/arvores.geojson`: inclui `icone_tipo` (`arvore`, `podada`, `palmeira`, `cacto`, `conifera`, `arbusto`, `indefinida`), `escala_icone` (`0.55`–`1.80`), `cor_origem`, `cor_classe`, `label` e `popup_html`.
+- `output/arvores_copas.geojson`: polígonos circulares simplificados das copas com `cor_origem`, `altura_m` e `area_copa_m2`.
+- `output/bairros_resumo.geojson`: envoltórias côncavas dos bairros com indicadores de diversidade, cobertura e sobreposição.
+
+---
+
+## Como Reproduzir
+
+### Pré-requisitos
+
+- [`uvr`](https://github.com/nbafrank/uvr) instalado e [Quarto CLI](https://quarto.org/) disponível no `PATH`.
+- Planilha bruta `data/Arvores de Serra Talhada1.ods` presente em `data/` (não versionada por conter endereços residenciais originais antes da anonimização).
+
+### Execução do pipeline
+
+```bash
+# 1. Sincronizar dependências do ambiente R
+uvr sync
+
+# 2. Ativar o ambiente do projeto
+source .uvr/activate
+
+# 3. Validar e executar o pipeline {targets} (inclui tar_tangle + renderização do README.md)
+Rscript -e "targets::tar_validate(); targets::tar_make()"
+```
+
+### Visualização e consultas no R
+
+```r
+# Abrir o projeto GeoLibre no visualizador do RStudio/Positron
+geolibre::geolibre(geolibre::load_project("output/arvores_st.geolibre.json"))
+
+# Exportar página HTML independente
+geolibre::to_html(targets::tar_read(mapa_geolibre), "output/arvores_st.html")
+
+# Consultar qualquer view no SQLite
+con <- DBI::dbConnect(RSQLite::SQLite(), "output/arvores_st.sqlite")
+DBI::dbGetQuery(con, "SELECT * FROM vw_estatisticas_classe_social")
+DBI::dbDisconnect(con)
+```
+
+---
+
+## Referências
+
+- **LUNDGREN, W. J. C.; SILVA, L. F. da; ALMEIDA, A. Q. de.** *Influência das espécies exóticas arbóreas urbanas na área de cobertura da cidade de Serra Talhada – PE*. Revista da Sociedade Brasileira de Arborização Urbana (REVSBAU), ISSN 1980-7694, aceito em 2013.
+- **LUNDGREN, W. J. C.; SILVA, L. F. da.** *Correlação entre índices das árvores e classes sociais na cidade de Serra Talhada – PE*. Revista da Sociedade Brasileira de Arborização Urbana (REVSBAU), ISSN 1980-7694, aceito em 2013.
+- **CARVALHO, G.** `{flora}`: Tools for interacting with the Brazilian Flora 2020 database. Disponível em: https://github.com/gustavobio/flora.
+- **OPENGEOS.** `{geolibre}`: R interface to GeoLibre GIS. Disponível em: https://github.com/opengeos/geolibre-r.
+- **LANDAU, W. M.** `{targets}` e `{tarchetypes}`: Dynamic Function-Oriented Make-Like Declarative Pipelines for R.

@@ -9,7 +9,9 @@ tar_option_set(
     "dplyr",
     "flora",
     "geolibre",
+    "ggplot2",
     "janitor",
+    "patchwork",
     "readODS",
     "RSQLite",
     "sf"
@@ -108,5 +110,10 @@ list(
   tar_file(
     arquivo_parquet,
     exportar_parquet(arvores_sf, "output/arvores.parquet")
+  ),
+  tar_tangle("reproducao_artigos.qmd"),
+  tar_quarto(
+    readme,
+    "README.qmd"
   )
 )

@@ -1,0 +1,50 @@
+---
+title: "Etapa de Reprodução de Gráficos e Tabelas dos Artigos"
+format: gfm
+---
+
+Este documento define, via programação literária (`tarchetypes::tar_tangle()`), a etapa da pipeline `{targets}` responsável por reproduzir os gráficos e extrair as tabelas (views SQLite) dos artigos científicos originais do Censo Arborístico de Serra Talhada – PE (2011–2012).
+
+```{r}
+knitr::opts_chunk$set(eval = FALSE)
+```
+
+## 1. Recorte do bairro São Cristóvão (Artigo 1 — Figura 2)
+
+Gera o mapa em escala métrica real (`EPSG:31984`) com as copas circulares das árvores do bairro São Cristóvão.
+
+```{r}
+#| format: file
+figura_sao_cristovao <- gerar_mapa_sao_cristovao(
+  arvores_sf,
+  "output/figuras/mapa_sao_cristovao_copas.png"
+)
+```
+
+## 2. Histogramas das áreas de cobertura: nativas vs. exóticas (Artigo 1 — Figura 3)
+
+Gera os histogramas comparativos das áreas de projeção de copa (m²) entre árvores nativas e exóticas.
+
+```{r}
+#| format: file
+figura_histogramas_cobertura <- gerar_histogramas_cobertura(
+  arvores_sf,
+  "output/figuras/histogramas_cobertura_nativas_exoticas.png"
+)
+```
+
+## 3. Tabelas dos artigos lidas das views do banco SQLite
+
+Cada tabela abaixo corresponde a uma `VIEW` SQL definida em `output/arvores_st.sqlite`:
+
+- `vw_variedade_especies` — Variedade de espécies encontradas em Serra Talhada (Artigo 1, Tabela 1).
+- `vw_estatisticas_origem` — Estatísticas descritivas das áreas de cobertura (m²) por origem (Artigo 1, Tabela 2).
+- `vw_especies_por_classe` — Quantidade de indivíduos por espécie e classe social (Artigo 2, Tabela 5).
+- `vw_estatisticas_classe_social` — Estatísticas descritivas de altura e cobertura por classe social (Artigo 2, Tabela 7).
+
+```{r}
+tab_variedade_especies <- ler_view_sqlite(banco_sqlite, "vw_variedade_especies")
+tab_estatisticas_origem <- ler_view_sqlite(banco_sqlite, "vw_estatisticas_origem")
+tab_especies_por_classe <- ler_view_sqlite(banco_sqlite, "vw_especies_por_classe")
+tab_estatisticas_classe <- ler_view_sqlite(banco_sqlite, "vw_estatisticas_classe_social")
+```
