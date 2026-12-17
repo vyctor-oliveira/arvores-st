@@ -1,0 +1,13 @@
+[project]
+name = "arvores-st"
+
+[dependencies]
+dplyr = "*"
+freshr = "*"
+janitor = "*"
+readODS = "*"
+readr = "*"
+sf = "*"
+tarchetypes = "*"
+targets = "*"
+tibble = "*"
